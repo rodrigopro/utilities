@@ -2,21 +2,21 @@
 
 ## 1. Estrutura da solução
 
-- [ ] 1.1 Mover o projeto para `src/RodrigoPRO.Utilities/` e atualizar `Utilities.sln`; verificar com `dotnet build`
-- [ ] 1.2 Criar `Directory.Build.props` com `TargetFramework=net10.0`, Nullable, `AnalysisLevel`, `TreatWarningsAsErrors`, `GenerateDocumentationFile` e build determinístico; verificar com `dotnet build` sem avisos
-- [ ] 1.3 Adicionar `.editorconfig` e `global.json` fixando o SDK 10; verificar `dotnet format --verify-no-changes`
-- [ ] 1.4 Renomear o namespace raiz para `RodrigoPRO.Utilities` em todos os arquivos; verificar por busca que não resta `namespace Utilities`
+- [x] 1.1 Mover o projeto para `src/RodrigoPRO.Utilities/` e atualizar `Utilities.sln`; verificar com `dotnet build`
+- [x] 1.2 Criar `Directory.Build.props` com `TargetFramework=net10.0`, Nullable, `AnalysisLevel`, `TreatWarningsAsErrors`, `GenerateDocumentationFile` e build determinístico; verificar com `dotnet build` sem avisos
+- [x] 1.3 Adicionar `.editorconfig` e `global.json` fixando o SDK 10; verificar `dotnet format --verify-no-changes`
+- [x] 1.4 Renomear o namespace raiz para `RodrigoPRO.Utilities` em todos os arquivos; verificar por busca que não resta `namespace Utilities`
 
 ## 2. Testes
 
-- [ ] 2.1 Criar `tests/RodrigoPRO.Utilities.Tests` (xUnit) referenciando o projeto e um teste de fumaça; verificar com `dotnet test`
-- [ ] 2.2 Configurar coleta de cobertura (coverlet) e gerar relatório; verificar arquivo de cobertura gerado localmente
+- [x] 2.1 Criar `tests/RodrigoPRO.Utilities.Tests` (xUnit) referenciando o projeto e um teste de fumaça; verificar com `dotnet test`
+- [x] 2.2 Configurar coleta de cobertura (Microsoft.Testing.Extensions.CodeCoverage) e gerar relatório; verificar arquivo de cobertura gerado localmente
 
 ## 3. Empacotamento
 
-- [ ] 3.1 Remover versão fixa e `GeneratePackageOnBuild`; adicionar MinVer; verificar que `dotnet pack` numa tag local `v2.0.0-alpha.1` gera essa versão
-- [ ] 3.2 Adicionar SourceLink, `.snupkg`, `PackageReadmeFile`, `PackageLicenseExpression`, `RepositoryUrl` e tags; verificar o `.nupkg` com `unzip -l` (README, XML docs) e `dotnet validate package local` / NuGet Package Explorer
-- [ ] 3.3 Adicionar `LICENSE`, reescrever o `README.md` (instalação, exemplos, guia de migração 1.x → 2.0) e criar `CHANGELOG.md`; verificar que os exemplos do README compilam no teste de fumaça
+- [x] 3.1 Remover versão fixa e `GeneratePackageOnBuild`; adicionar MinVer; verificar que `dotnet pack` numa tag local `v2.0.0-alpha.1` gera essa versão
+- [x] 3.2 Habilitar SourceLink (embutido no SDK), `.snupkg`, `PackageReadmeFile`, `PackageLicenseExpression`, `RepositoryUrl` e tags; verificar o `.nupkg` com `unzip -l` (README, XML docs)
+- [x] 3.3 Adicionar `LICENSE`, reescrever o `README.md` (instalação, exemplos, guia de migração 1.x → 2.0) e criar `CHANGELOG.md`; verificar que os exemplos do README compilam no teste de fumaça
 
 ## 4. Integração contínua
 
@@ -27,3 +27,10 @@
 ## Workflow follow-up
 
 - Arquivar a change após o primeiro PR com CI verde.
+
+## Notas de implementação
+
+- O SDK 10 exige a Microsoft.Testing.Platform para `dotnet test`; ela foi habilitada no `global.json` e a cobertura usa `Microsoft.Testing.Extensions.CodeCoverage` (o coverlet.collector depende do VSTest).
+- `nuget.config` na raiz limita as origens ao nuget.org, para que o build não dependa de feeds configurados na máquina.
+- SourceLink só é gerado quando o remoto `origin` usa um host reconhecido (`github.com`); na CI isso é garantido. Verificado num clone com remoto HTTPS.
+- Grupo 4: arquivos criados e passos do `ci.yml` executados localmente com sucesso; falta a verificação no GitHub (PR verde, release em tag de pré-release, varredura do Dependabot).

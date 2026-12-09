@@ -28,4 +28,4 @@ Fora do escopo: qualquer mudança de comportamento das APIs existentes (tratadas
 
 - `Utilities/Utilities.csproj`, `Utilities.sln`, novos `Directory.Build.props`, `tests/`, `.github/workflows/`, `README.md`, `CHANGELOG.md`, `LICENSE`.
 - Consumidores precisam de SDK/runtime .NET 10 e de ajustar `using Utilities...` para `using RodrigoPRO.Utilities...`.
-- Nova dependência de build: pacote de versionamento por tag (ex.: MinVer) e `Microsoft.SourceLink.GitHub` (somente build, `PrivateAssets=all`).
+- Nova dependência de build: MinVer, para versionamento por tag (somente build, `PrivateAssets=all`). O SourceLink já vem embutido no SDK.
