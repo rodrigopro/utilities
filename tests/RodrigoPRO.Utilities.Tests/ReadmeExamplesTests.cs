@@ -10,8 +10,10 @@ public class ReadmeExamplesTests
     [Fact]
     public void Brazilian_documents_example()
     {
-        Assert.True("52998224725".IsCPF());
-        Assert.True("11222333000181".IsCNPJ());
+        Assert.True("529.982.247-25".IsCpf());
+        Assert.True("12.ABC.345/01DE-35".IsCnpj());
+        Assert.Equal("52998224725", "529.982.247-25".NormalizeCpf());
+        Assert.Equal("12ABC34501DE35", "12.abc.345/01de-35".NormalizeCnpj());
     }
 
     [Fact]
