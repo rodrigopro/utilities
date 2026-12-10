@@ -12,7 +12,7 @@ updates:
       microsoft-extensions:
         patterns: ['Microsoft.Extensions.*']
       test-dependencies:
-        patterns: ['xunit*', 'Microsoft.Testing.*']
+        patterns: ['xunit*', 'Microsoft.Testing.*', 'BenchmarkDotNet*']
 
   - package-ecosystem: github-actions
     directory: /
