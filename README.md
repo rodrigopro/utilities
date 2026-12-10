@@ -65,18 +65,43 @@ var configuration = Configuration.LoadFromJsonFile("appsettings.json");
 
 ### RSA encryption
 
+`RSACodec` encrypts short texts (tokens, identifiers, secrets) with RSA and OAEP-SHA256 padding.
+
 ```csharp
 using RodrigoPRO.Utilities.Security.Cryptography;
 
-IAsymmetricCryptoCodec codec = new RSACodec(configuration);
+// Once: generate a key pair and store it in your secret store.
+RsaKeyPair keys = RsaKeyGenerator.Generate("key password"); // 4096 bits by default
 
-string encrypted = codec.Encode("secret");
-string decrypted = codec.Decode(encrypted);
+// Reads the "Cryptography" section of the configuration.
+using var codec = new RSACodec(configuration);
+
+string encrypted = codec.Encrypt("secret");
+string decrypted = codec.Decrypt(encrypted);
+bool ok = codec.TryDecrypt("not encrypted", out string? plainText); // false
 ```
 
-The private key (Base64 of an encrypted PKCS#8 key) and its password are read from
-`Cryptography:RSAPrivateKey` and `Cryptography:RSAPassword` when a debugger is attached,
-and from the `RSA_PRIVATE_KEY` and `RSA_PASSWORD` environment variables otherwise.
+Configuration (`appsettings.json`, environment variables such as `Cryptography__RSAPrivateKey`, or any other
+`IConfiguration` provider):
+
+| Key | Description |
+|---|---|
+| `Cryptography:RSAPrivateKey` | Private key as PEM (encrypted or not) or Base64 of a PKCS#8 key (the 1.x format). |
+| `Cryptography:RSAPassword` | Password of an encrypted private key. |
+| `Cryptography:RSAPublicKey` | Public key, to encrypt without being able to decrypt. Optional when the private key is set. |
+| `Cryptography:AllowLegacyPkcs1Decryption` | `true` only while migrating data encrypted by 1.x. Default `false`. |
+
+The codec can also be created from `RsaCodecOptions` or `IOptions<RsaCodecOptions>`. The legacy
+`RSA_PRIVATE_KEY` and `RSA_PASSWORD` environment variables are still read when the configuration does not
+define the key.
+
+Behavior:
+
+- The key is loaded once, on construction. A missing key, an unreadable key or a wrong password throws
+  `CryptographicException` immediately, without exposing the key or the password.
+- An instance is safe for concurrent use: register it as a singleton.
+- A 4096-bit key encrypts at most 446 UTF-8 bytes (`MaxPlainTextBytes`); larger texts throw `ArgumentException`.
+- Any non-empty text is encrypted, including white space; `""` is returned as `""` and `null` throws.
 
 ## Migrating from 1.x to 2.0
 
@@ -87,6 +112,23 @@ and from the `RSA_PRIVATE_KEY` and `RSA_PASSWORD` environment variables otherwis
 | `using Utilities.Extensions;` | `using RodrigoPRO.Utilities.Extensions;` |
 | `using Utilities.Security.Cryptography;` | `using RodrigoPRO.Utilities.Security.Cryptography;` |
 | `IsCPF()` / `IsCNPJ()` | `IsCpf()` / `IsCnpj()` (old names are obsolete) |
+| `codec.Encode()` / `Decode()` / `IsEncoded()` | `Encrypt()` / `Decrypt()` / `TryDecrypt()` (old names are obsolete) |
+| `codec.KeyGen(password)` | `RsaKeyGenerator.Generate(password)`, which also returns the public key |
+| Key read from configuration only with a debugger attached | Key always read from configuration, environment variables as fallback |
+
+### Re-encrypting RSA data
+
+Version 1.x encrypted with PKCS#1 v1.5 padding, which is vulnerable to padding oracle attacks. Version 2.0
+encrypts only with OAEP-SHA256 and, by default, rejects texts encrypted by 1.x. To migrate existing data:
+
+1. Enable `Cryptography:AllowLegacyPkcs1Decryption` (the codec logs a warning while it is enabled).
+2. Re-encrypt the stored values:
+
+   ```csharp
+   string reEncrypted = codec.Encrypt(codec.Decrypt(storedValue));
+   ```
+
+3. Disable the option. Rolling back to 1.x is only possible while no value has been re-encrypted.
 
 The package ID (`Rodrigo.PRO.Utilities`) is unchanged. See [CHANGELOG.md](CHANGELOG.md) for the full list of changes.
 
@@ -102,6 +144,7 @@ dotnet build
 dotnet test
 dotnet test -- --coverage --coverage-output-format cobertura
 dotnet format --verify-no-changes
+dotnet run -c Release --project benchmarks/RodrigoPRO.Utilities.Benchmarks -- --filter '*'
 ```
 
 Planned changes are specified in [`openspec/changes`](openspec/changes).
