@@ -18,8 +18,11 @@ public class ReadmeExamplesTests
     public void String_extensions_example()
     {
         Assert.True("contato@exemplo.com.br".IsEmail());
-        Assert.Equal("maria da silva", "  Maria   da Silva ".ToFullName(StringExtension.FullNameFormat.LowerCase));
-        Assert.Equal("hello-world", "Hello, World!".ToSlug());
+        Assert.Equal("fulano@exemplo.com", " Fulano@Exemplo.COM ".NormalizeEmail());
+        Assert.Equal("Rodrigo da Silva", "RODRIGO DA SILVA".ToFullName(StringExtension.FullNameFormat.TitleCase));
+        Assert.Equal("acao-rapida-em-sao-paulo", "Ação Rápida em São Paulo!".ToSlug());
+        Assert.Equal("11987654321", "(11) 98765-4321".DigitsOnly());
+        Assert.Equal("Coracao", "Coração".RemoveDiacritics());
     }
 
     [Fact]

@@ -22,7 +22,7 @@
 
 - [x] 4.1 Criar `.github/workflows/ci.yml` (restore, build, test, pack) para push e pull request; verificar execução verde num PR
 - [ ] 4.2 Criar `.github/workflows/release.yml` disparado por tags `v*`, dependente do sucesso de build e testes; verificar com uma tag de pré-release publicando em feed de teste
-- [ ] 4.3 Habilitar Dependabot para NuGet e GitHub Actions; verificar criação do `.github/dependabot.yml` e primeira varredura
+- [x] 4.3 Habilitar Dependabot para NuGet e GitHub Actions; verificar criação do `.github/dependabot.yml` e primeira varredura
 
 ## Workflow follow-up
 
@@ -33,4 +33,4 @@
 - O SDK 10 exige a Microsoft.Testing.Platform para `dotnet test`; ela foi habilitada no `global.json` e a cobertura usa `Microsoft.Testing.Extensions.CodeCoverage` (o coverlet.collector depende do VSTest).
 - `nuget.config` na raiz limita as origens ao nuget.org, para que o build não dependa de feeds configurados na máquina.
 - SourceLink só é gerado quando o remoto `origin` usa um host reconhecido (`github.com`); na CI isso é garantido. Verificado num clone com remoto HTTPS.
-- Grupo 4: CI verde no PR #1. A release (4.2) depende da configuração de trusted publishing no nuget.org e da primeira tag; o Dependabot (4.3) só lê a configuração da branch padrão, portanto a varredura começa após o merge.
+- Grupo 4: CI verde no PR #1. A release (4.2) depende da configuração de trusted publishing no nuget.org e da primeira tag; o Dependabot (4.3) fez a primeira varredura após o merge (PR #2, que propunha a 11.x e motivou a regra que ignora atualizações major de `Microsoft.Extensions.*`).

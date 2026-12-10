@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Microsoft.Extensions.* follow the runtime major version; stay on the LTS line targeted by the package.
+      - dependency-name: 'Microsoft.Extensions.*'
+        update-types: ['version-update:semver-major']
     groups:
       microsoft-extensions:
         patterns: ['Microsoft.Extensions.*']
