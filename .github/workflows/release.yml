@@ -20,12 +20,12 @@ jobs:
       id-token: write # required by NuGet trusted publishing
 
     steps:
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           name: packages
           path: artifacts
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
 
