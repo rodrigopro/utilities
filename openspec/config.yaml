@@ -1,0 +1,29 @@
+schema: spec-driven
+
+context: |
+  Language: pt-BR
+  All artifacts must be written in pt-BR.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Projeto: biblioteca de utilitários .NET distribuída como pacote NuGet
+  (PackageId Rodrigo.PRO.Utilities), com foco no contexto brasileiro.
+  Módulos: carregamento de configuração, criptografia assimétrica (RSA),
+  extensões de string e validação de documentos brasileiros (CPF/CNPJ).
+
+  Stack e convenções:
+  - C# com Nullable e ImplicitUsings habilitados; código, identificadores,
+    mensagens de commit e títulos de PR em inglês.
+  - Biblioteca sem estado global: APIs puras (extension methods) ou classes
+    configuráveis via IConfiguration/Options e injeção de dependência.
+  - Toda API pública com documentação XML e testes unitários.
+  - Mudanças incompatíveis seguem SemVer (major) e são marcadas com BREAKING.
+  - Primitivas criptográficas apenas da BCL (System.Security.Cryptography);
+    nunca implementar algoritmos próprios.
+
+rules:
+  proposal:
+    - Declarar explicitamente o que está fora do escopo
+    - Marcar mudanças incompatíveis com **BREAKING** e indicar impacto em consumidores do pacote
+  tasks:
+    - Cada grupo de tarefas entrega seus próprios testes e documentação
+    - Tarefas pequenas, verificáveis com dotnet test ou dotnet pack
