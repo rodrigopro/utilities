@@ -30,9 +30,12 @@ bool validCnpj = "11222333000181".IsCNPJ();  // true
 ```csharp
 using RodrigoPRO.Utilities.Extensions;
 
-bool isEmail = "contato@exemplo.com.br".IsEmail();                              // true
-string name = "  Maria   da Silva ".ToFullName(StringExtension.FullNameFormat.LowerCase); // "maria da silva"
-string slug = "Hello, World!".ToSlug();                                         // "hello-world"
+bool isEmail = "contato@exemplo.com.br".IsEmail();                 // true
+string email = " Fulano@Exemplo.COM ".NormalizeEmail();            // "fulano@exemplo.com"
+string name = "RODRIGO DA SILVA".ToFullName(StringExtension.FullNameFormat.TitleCase); // "Rodrigo da Silva"
+string slug = "Ação Rápida em São Paulo!".ToSlug();                // "acao-rapida-em-sao-paulo"
+string digits = "(11) 98765-4321".DigitsOnly();                    // "11987654321"
+string plain = "Coração".RemoveDiacritics();                       // "Coracao"
 ```
 
 ### Configuration
