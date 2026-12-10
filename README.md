@@ -21,9 +21,26 @@ Requires .NET 10 or later.
 ```csharp
 using RodrigoPRO.Utilities.Extensions;
 
-bool validCpf = "52998224725".IsCPF();       // true
-bool validCnpj = "11222333000181".IsCNPJ();  // true
+bool validCpf = "529.982.247-25".IsCpf();       // true (mask is optional)
+bool validCnpj = "12.ABC.345/01DE-35".IsCnpj();  // true (numeric or alphanumeric)
+
+string cpf = "529.982.247-25".NormalizeCpf();    // "52998224725"
+string cnpj = "12.abc.345/01de-35".NormalizeCnpj(); // "12ABC34501DE35"
 ```
+
+Only the separators `.`, `/`, `-` and space are ignored: any other character makes the document invalid.
+Documents made of a single repeated character (such as `000.000.000-00`) are rejected.
+`NormalizeCpf` and `NormalizeCnpj` throw `FormatException` for invalid documents.
+
+#### Alphanumeric CNPJ
+
+Since July 2026 the Receita Federal issues alphanumeric CNPJs (IN RFB nº 2.229/2024): the first 12 positions
+may contain the letters `A` to `Z`, while the last two check digits remain numeric. `IsCnpj` accepts both
+formats and letters in any case.
+
+Alphanumeric CNPJs do not fit in numeric columns (`bigint`, `decimal`). Store the value returned by
+`NormalizeCnpj` as a 14-character text (for example, `char(14)`) and migrate existing numeric columns,
+left-padding them with zeros.
 
 ### Strings
 
@@ -69,6 +86,7 @@ and from the `RSA_PRIVATE_KEY` and `RSA_PASSWORD` environment variables otherwis
 | `using Utilities;` | `using RodrigoPRO.Utilities;` |
 | `using Utilities.Extensions;` | `using RodrigoPRO.Utilities.Extensions;` |
 | `using Utilities.Security.Cryptography;` | `using RodrigoPRO.Utilities.Security.Cryptography;` |
+| `IsCPF()` / `IsCNPJ()` | `IsCpf()` / `IsCnpj()` (old names are obsolete) |
 
 The package ID (`Rodrigo.PRO.Utilities`) is unchanged. See [CHANGELOG.md](CHANGELOG.md) for the full list of changes.
 

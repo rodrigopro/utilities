@@ -20,16 +20,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `ToFullName` with `TitleCase` capitalizes names written in uppercase and keeps the particles `da`, `de`, `do`, `das`,
   `dos` and `e` in lowercase.
 - `RemoveDoubleSpacing` collapses any white space, including tabs and line breaks.
-- `IsCPF` and `IsCNPJ` now accept formatted documents, as a consequence of the `DigitsOnly` fix. Until strict
-  document validation is released, characters other than digits are still ignored by these methods.
+- **BREAKING**: CPF and CNPJ validation is strict: documents are accepted with or without mask, but any character
+  other than the separators `.`, `/`, `-` and space makes them invalid (`"abc529982247xyz25"` is no longer a CPF).
+- CNPJs made of a single repeated character (such as `00000000000000`) are now rejected.
 
 ### Deprecated
 
 - `FormatEmail`: use `NormalizeEmail`, which is also culture-independent.
 - `FullNameFormat.CamelCase`: use `FullNameFormat.TitleCase`.
+- `IsCPF` and `IsCNPJ`: use `IsCpf` and `IsCnpj`.
 
 ### Added
 
+- Alphanumeric CNPJ support (IN RFB nº 2.229/2024), case-insensitive.
+- `IsCpf`, `IsCnpj`, `NormalizeCpf` and `NormalizeCnpj`.
 - `RemoveDiacritics` and `NormalizeEmail` string extensions.
 - XML documentation for all public APIs.
 - Symbol package (`.snupkg`) and Source Link.
