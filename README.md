@@ -3,7 +3,8 @@
 [![CI](https://github.com/rodrigopro/utilities/actions/workflows/ci.yml/badge.svg)](https://github.com/rodrigopro/utilities/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/v/Rodrigo.PRO.Utilities.svg)](https://www.nuget.org/packages/Rodrigo.PRO.Utilities)
 
-Utilities for .NET applications in the Brazilian context: CPF/CNPJ validation,
+Utilities for .NET applications in the Brazilian context: validation and formatting of CPF, CNPJ
+(including the alphanumeric CNPJ), CEP, PIS/NIS, phone numbers and Pix keys, LGPD data masking,
 string normalization, RSA encryption and configuration loading.
 
 ## Installation
@@ -41,6 +42,90 @@ formats and letters in any case.
 Alphanumeric CNPJs do not fit in numeric columns (`bigint`, `decimal`). Store the value returned by
 `NormalizeCnpj` as a 14-character text (for example, `char(14)`) and migrate existing numeric columns,
 left-padding them with zeros.
+
+#### Formatting, CEP, PIS/NIS, phone and Pix
+
+```csharp
+using RodrigoPRO.Utilities.Brazil;
+using RodrigoPRO.Utilities.Extensions;
+
+"52998224725".FormatCpf();                    // "529.982.247-25"
+"12abc34501de35".FormatCnpj();                // "12.ABC.345/01DE-35"
+"01310100".FormatCep();                       // "01310-100"
+"12056347638".FormatPis();                    // "120.56347.63-8"
+
+"01310-100".IsCep();                          // true
+"120.56347.63-8".IsPis();                     // true (PIS, PASEP, NIS and NIT)
+"+55 (11) 98765-4321".IsBrazilianPhone();     // true
+"11987654321".FormatBrazilianPhone();         // "(11) 98765-4321"
+
+"+5511987654321".GetPixKeyType();             // PixKeyType.Phone
+"123e4567-e89b-12d3-a456-426614174000".GetPixKeyType(); // PixKeyType.Random
+```
+
+- Formatting methods throw `FormatException` for invalid values; `Normalize*` methods return the value without mask.
+- CEP accepts `00000000` or `00000-000`; only the format is checked.
+- Phones need an area code (DDD) in use, according to Anatel, and a mobile number (9 digits starting with 9) or a
+  landline number (8 digits starting with 2 to 5). `+55` or `55` is optional.
+- Pix phone keys must start with `+55`, so that they are not confused with a CPF. Random keys are UUIDs.
+
+#### `Cpf` and `Cnpj` types
+
+```csharp
+Cpf cpf = Cpf.Parse("529.982.247-25");
+bool same = cpf == Cpf.Parse("52998224725");  // true
+string masked = cpf.ToString();               // "529.982.247-25"
+string digits = cpf.ToString("N");            // "52998224725"
+
+if (Cnpj.TryParse(input, out Cnpj cnpj)) { /* valid */ }
+```
+
+The types only hold valid documents, are equal regardless of the mask, implement `ISpanParsable<T>` and
+`ISpanFormattable`, and are serialized to JSON without mask (reading accepts both forms).
+
+#### Validation attributes
+
+```csharp
+public class Customer
+{
+    [Required, Cpf]
+    public string? Cpf { get; set; }
+
+    [Cnpj] public string? Cnpj { get; set; }
+    [Cep] public string? Cep { get; set; }
+    [BrazilianPhone] public string? Phone { get; set; }
+}
+```
+
+`null` and empty values are valid; use `[Required]` when the value is mandatory. Messages can be customized or
+localized with `ErrorMessage` or `ErrorMessageResourceType`/`ErrorMessageResourceName`.
+
+#### Test data
+
+```csharp
+var generator = new BrazilianDocumentGenerator(seed: 42);   // same seed, same sequence
+string cpf = generator.GenerateCpf(formatted: true);
+string cnpj = generator.GenerateCnpj(alphanumeric: true);
+string pis = generator.GeneratePis();
+```
+
+Generated documents are mathematically valid and may belong to real people or companies: use them only in tests
+and sample data.
+
+### Sensitive data masking (LGPD)
+
+```csharp
+using RodrigoPRO.Utilities.Extensions;
+
+"52998224725".MaskCpf();               // "***.982.247-**"
+"11.222.333/0001-81".MaskCnpj();       // "11.222.333/****-**"
+"fulano@exemplo.com".MaskEmail();      // "f*****@exemplo.com"
+"11987654321".MaskBrazilianPhone();    // "(11) *****-4321"
+"ABCDEFGHIJ".Mask(2, 2);               // "AB******IJ"
+```
+
+Invalid input is never exposed: when the value is not a valid document, e-mail or phone, the whole text is masked
+(`"123".MaskCpf()` returns `"***"`).
 
 ### Strings
 
