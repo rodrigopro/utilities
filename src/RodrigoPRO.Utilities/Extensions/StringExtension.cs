@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net.Mail;
 using System.Text;
@@ -30,7 +31,7 @@ public static class StringExtension
     /// with a non-empty local part of at most 64 characters, a domain containing at least one dot
     /// and a total length of at most 254 characters; otherwise, <see langword="false"/>.
     /// </returns>
-    public static bool IsEmail(this string? value)
+    public static bool IsEmail([NotNullWhen(true)] this string? value)
     {
         if (string.IsNullOrEmpty(value) || value.Length > MaxEmailLength || value.Any(char.IsWhiteSpace))
         {

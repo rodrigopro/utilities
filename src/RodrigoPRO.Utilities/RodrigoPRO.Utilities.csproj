@@ -10,8 +10,8 @@
     <IsPackable>true</IsPackable>
     <PackageId>Rodrigo.PRO.Utilities</PackageId>
     <Title>Rodrigo.PRO Utilities</Title>
-    <Description>Utilities for .NET applications in the Brazilian context: CPF/CNPJ validation, string normalization, RSA encryption and configuration loading.</Description>
-    <PackageTags>utilities;brazil;cpf;cnpj;validation;cryptography;rsa;configuration</PackageTags>
+    <Description>Utilities for .NET applications in the Brazilian context: CPF, CNPJ (including alphanumeric CNPJ), CEP, PIS/NIS, phone and Pix key validation and formatting, LGPD data masking, string normalization, RSA encryption and configuration loading.</Description>
+    <PackageTags>utilities;brazil;cpf;cnpj;cep;pis;nis;pix;lgpd;masking;validation;cryptography;rsa;configuration</PackageTags>
     <PackageProjectUrl>https://github.com/rodrigopro/utilities</PackageProjectUrl>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
