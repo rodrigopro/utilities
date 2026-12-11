@@ -57,11 +57,46 @@ string plain = "Coração".RemoveDiacritics();                       // "Coracao
 
 ### Configuration
 
+For applications without the .NET generic host (console apps, tools, tests), `ConfigurationLoader` builds the
+configuration with the same sources and precedence as the host:
+
 ```csharp
 using RodrigoPRO.Utilities;
 
-var configuration = Configuration.LoadFromJsonFile("appsettings.json");
+IConfigurationRoot configuration = ConfigurationLoader.Load(args);
 ```
+
+| Precedence | Source |
+|---|---|
+| 1 (lowest) | `appsettings.json` (required unless `Optional = true`) |
+| 2 | `appsettings.{Environment}.json` (optional) |
+| 3 | Environment variables (`Cryptography__RSAPassword`), optionally filtered by `EnvironmentVariablesPrefix` |
+| 4 (highest) | Command line arguments (`--Cryptography:RSAPassword=value`) |
+
+The environment comes from `DOTNET_ENVIRONMENT`, then `ASPNETCORE_ENVIRONMENT`, and defaults to `Production`.
+Relative file names are resolved against the application folder (`AppContext.BaseDirectory`), not the working
+directory. A missing required file throws `FileNotFoundException` with the absolute path, and invalid JSON throws
+`InvalidDataException` with the file and the error position.
+
+Use `ConfigurationLoaderOptions` (`BasePath`, `FileName`, `Optional`, `EnvironmentName`,
+`EnvironmentVariablesPrefix`, `Args`) to change the defaults, and `ConfigurationLoader.CreateBuilder` to add more
+providers (for example, a secret store) before building.
+
+Applications that use the generic host keep using its configuration.
+
+### Dependency injection
+
+```csharp
+using RodrigoPRO.Utilities.DependencyInjection;
+
+var builder = Host.CreateApplicationBuilder(args);
+builder.Services.AddRodrigoPROUtilities(builder.Configuration);
+```
+
+`AddRodrigoPROUtilities` registers `IAsymmetricCryptoCodec` (and `RSACodec`) as a singleton configured from the
+`Cryptography` section. The RSA settings are validated when the host starts, so a missing key or a wrong password
+stops the application with an `OptionsValidationException` that names the configuration key. Services you register
+yourself are kept, and calling the method more than once has no further effect.
 
 ### RSA encryption
 
@@ -112,6 +147,7 @@ Behavior:
 | `using Utilities.Extensions;` | `using RodrigoPRO.Utilities.Extensions;` |
 | `using Utilities.Security.Cryptography;` | `using RodrigoPRO.Utilities.Security.Cryptography;` |
 | `IsCPF()` / `IsCNPJ()` | `IsCpf()` / `IsCnpj()` (old names are obsolete) |
+| `Configuration.LoadFromJsonFile(path)` | `ConfigurationLoader.Load(...)` (old method is obsolete and unchanged) |
 | `codec.Encode()` / `Decode()` / `IsEncoded()` | `Encrypt()` / `Decrypt()` / `TryDecrypt()` (old names are obsolete) |
 | `codec.KeyGen(password)` | `RsaKeyGenerator.Generate(password)`, which also returns the public key |
 | Key read from configuration only with a debugger attached | Key always read from configuration, environment variables as fallback |

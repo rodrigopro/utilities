@@ -1,4 +1,7 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using RodrigoPRO.Utilities.DependencyInjection;
 using RodrigoPRO.Utilities.Extensions;
 using RodrigoPRO.Utilities.Security.Cryptography;
 using RodrigoPRO.Utilities.Tests.Security.Cryptography;
@@ -33,19 +36,45 @@ public class ReadmeExamplesTests
     [Fact]
     public void Configuration_example()
     {
-        var path = Path.Combine(Path.GetTempPath(), $"appsettings-{Guid.NewGuid():N}.json");
-        File.WriteAllText(path, """{ "Cryptography": { "RSAPassword": "example" } }""");
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        File.WriteAllText(Path.Combine(folder, "appsettings.json"), """{ "Cryptography": { "RSAPassword": "example" } }""");
 
         try
         {
-            var configuration = Configuration.LoadFromJsonFile(path);
+            IConfigurationRoot configuration = ConfigurationLoader.Load(new ConfigurationLoaderOptions
+            {
+                BasePath = folder,
+                Args = ["--Cryptography:RSAPassword=from-args"],
+            });
 
-            Assert.Equal("example", configuration["Cryptography:RSAPassword"]);
+            Assert.Equal("from-args", configuration["Cryptography:RSAPassword"]);
+
+            // The README shortcut, which reads appsettings.json from the application folder.
+            Func<string[], IConfigurationRoot> readmeShortcut = ConfigurationLoader.Load;
+            Assert.NotNull(readmeShortcut);
         }
         finally
         {
-            File.Delete(path);
+            Directory.Delete(folder, recursive: true);
         }
+    }
+
+    [Fact]
+    public void Dependency_injection_example()
+    {
+        using var rsa = System.Security.Cryptography.RSA.Create(2048);
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Cryptography:RSAPrivateKey"] = rsa.ExportPkcs8PrivateKeyPem() })
+            .Build();
+
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Configuration.AddConfiguration(configuration);
+        builder.Services.AddRodrigoPROUtilities(builder.Configuration);
+
+        using var host = builder.Build();
+        var codec = host.Services.GetRequiredService<IAsymmetricCryptoCodec>();
+
+        Assert.Equal("secret", codec.Decrypt(codec.Encrypt("secret")));
     }
 
     [Fact]
