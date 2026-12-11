@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using RodrigoPRO.Utilities.Brazil;
 using RodrigoPRO.Utilities.DependencyInjection;
 using RodrigoPRO.Utilities.Extensions;
 using RodrigoPRO.Utilities.Security.Cryptography;
@@ -20,6 +21,43 @@ public class ReadmeExamplesTests
         Assert.True("12.ABC.345/01DE-35".IsCnpj());
         Assert.Equal("52998224725", "529.982.247-25".NormalizeCpf());
         Assert.Equal("12ABC34501DE35", "12.abc.345/01de-35".NormalizeCnpj());
+    }
+
+    [Fact]
+    public void Brazilian_documents_toolkit_example()
+    {
+        Assert.Equal("529.982.247-25", "52998224725".FormatCpf());
+        Assert.Equal("12.ABC.345/01DE-35", "12abc34501de35".FormatCnpj());
+        Assert.Equal("01310-100", "01310100".FormatCep());
+        Assert.Equal("120.56347.63-8", "12056347638".FormatPis());
+        Assert.True("01310-100".IsCep());
+        Assert.True("120.56347.63-8".IsPis());
+        Assert.True("+55 (11) 98765-4321".IsBrazilianPhone());
+        Assert.Equal("(11) 98765-4321", "11987654321".FormatBrazilianPhone());
+        Assert.Equal(PixKeyType.Phone, "+5511987654321".GetPixKeyType());
+        Assert.Equal(PixKeyType.Random, "123e4567-e89b-12d3-a456-426614174000".GetPixKeyType());
+
+        Cpf cpf = Cpf.Parse("529.982.247-25");
+        Assert.True(cpf == Cpf.Parse("52998224725"));
+        Assert.Equal("529.982.247-25", cpf.ToString());
+        Assert.Equal("52998224725", cpf.ToString("N"));
+        Assert.True(Cnpj.TryParse("11.222.333/0001-81", out _));
+
+        var generator = new BrazilianDocumentGenerator(seed: 42);
+        Assert.True(generator.GenerateCpf(formatted: true).IsCpf());
+        Assert.True(generator.GenerateCnpj(alphanumeric: true).IsCnpj());
+        Assert.True(generator.GeneratePis().IsPis());
+    }
+
+    [Fact]
+    public void Masking_example()
+    {
+        Assert.Equal("***.982.247-**", "52998224725".MaskCpf());
+        Assert.Equal("11.222.333/****-**", "11.222.333/0001-81".MaskCnpj());
+        Assert.Equal("f*****@exemplo.com", "fulano@exemplo.com".MaskEmail());
+        Assert.Equal("(11) *****-4321", "11987654321".MaskBrazilianPhone());
+        Assert.Equal("AB******IJ", "ABCDEFGHIJ".Mask(2, 2));
+        Assert.Equal("***", "123".MaskCpf());
     }
 
     [Fact]
