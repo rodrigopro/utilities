@@ -70,9 +70,9 @@ public class ServiceCollectionExtensionsTests(RsaKeysFixture keys) : IClassFixtu
     }
 
     [Fact]
-    public async Task Host_fails_to_start_without_key()
+    public async Task Host_fails_to_start_without_key_when_rsa_codec_is_registered_explicitly()
     {
-        using var host = BuildHost();
+        using var host = BuildHost(services => services.AddRsaCodec, []);
 
         var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
 
@@ -83,6 +83,7 @@ public class ServiceCollectionExtensionsTests(RsaKeysFixture keys) : IClassFixtu
     public async Task Host_fails_to_start_with_wrong_password()
     {
         using var host = BuildHost(
+            services => services.AddRodrigoPROUtilities,
             ("Cryptography:RSAPrivateKey", keys.Generated.PrivateKeyPem),
             ("Cryptography:RSAPassword", "senha-errada"));
 
@@ -95,7 +96,7 @@ public class ServiceCollectionExtensionsTests(RsaKeysFixture keys) : IClassFixtu
     [Fact]
     public async Task Host_starts_with_valid_key()
     {
-        using var host = BuildHost(("Cryptography:RSAPublicKey", keys.PublicKeyPem));
+        using var host = BuildHost(services => services.AddRodrigoPROUtilities, ("Cryptography:RSAPublicKey", keys.PublicKeyPem));
 
         await host.StartAsync(TestContext.Current.CancellationToken);
 
@@ -103,11 +104,113 @@ public class ServiceCollectionExtensionsTests(RsaKeysFixture keys) : IClassFixtu
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
 
-    private static IHost BuildHost(params (string Key, string? Value)[] values)
+    [Fact]
+    public async Task General_registration_without_any_section_starts_and_registers_nothing()
+    {
+        using var host = BuildHost(services => services.AddRodrigoPROUtilities, []);
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        Assert.Null(host.Services.GetService<IAsymmetricCryptoCodec>());
+        Assert.Null(host.Services.GetService<IHybridEncryptor>());
+        Assert.Null(host.Services.GetService<ISymmetricEncryptor>());
+        Assert.Null(host.Services.GetService<IPasswordHasher>());
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task General_registration_resolves_configured_sections()
+    {
+        using var host = BuildHost(
+            services => services.AddRodrigoPROUtilities,
+            ("Cryptography:Symmetric:CurrentKeyId", "k1"),
+            ("Cryptography:Symmetric:Keys:k1", SymmetricEncryptor.GenerateKey()),
+            ("Cryptography:PasswordHashing:Iterations", "210000"));
+
+        await host.StartAsync(TestContext.Current.CancellationToken);
+
+        var symmetric = host.Services.GetRequiredService<ISymmetricEncryptor>();
+        var hasher = host.Services.GetRequiredService<IPasswordHasher>();
+
+        Assert.Equal("dado", symmetric.Decrypt(symmetric.Encrypt("dado")));
+        Assert.Contains("$i=210000$", hasher.HashPassword("senha"), StringComparison.Ordinal);
+        Assert.Same(symmetric, host.Services.GetRequiredService<SymmetricEncryptor>());
+        Assert.Null(host.Services.GetService<IAsymmetricCryptoCodec>());
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public void Explicit_rsa_registration_also_registers_hybrid_encryption_only()
+    {
+        using var provider = new ServiceCollection()
+            .AddRsaCodec(Configuration(("Cryptography:RSAPrivateKey", keys.PrivateKeyPem)))
+            .BuildServiceProvider();
+
+        var hybrid = provider.GetRequiredService<IHybridEncryptor>();
+
+        Assert.Equal("olá", hybrid.Decrypt(hybrid.Encrypt("olá")));
+        Assert.NotNull(provider.GetService<IAsymmetricCryptoCodec>());
+        Assert.Null(provider.GetService<ISymmetricEncryptor>());
+        Assert.Null(provider.GetService<IPasswordHasher>());
+    }
+
+    [Fact]
+    public void Password_hasher_can_be_registered_without_section()
+    {
+        using var provider = new ServiceCollection()
+            .AddPasswordHasher(Configuration())
+            .BuildServiceProvider();
+
+        Assert.StartsWith("$pbkdf2-sha256$v=1$i=600000$", provider.GetRequiredService<IPasswordHasher>().HashPassword("x"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Host_fails_to_start_with_short_symmetric_key()
+    {
+        using var host = BuildHost(
+            services => services.AddRodrigoPROUtilities,
+            ("Cryptography:Symmetric:CurrentKeyId", "k1"),
+            ("Cryptography:Symmetric:Keys:k1", Convert.ToBase64String(new byte[16])));
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("Cryptography:Symmetric:Keys:k1", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("256-bit", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Host_fails_to_start_with_too_few_iterations()
+    {
+        using var host = BuildHost(services => services.AddRodrigoPROUtilities, ("Cryptography:PasswordHashing:Iterations", "10000"));
+
+        var exception = await Assert.ThrowsAsync<OptionsValidationException>(() => host.StartAsync(TestContext.Current.CancellationToken));
+
+        Assert.Contains("210000", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Each_registration_is_idempotent()
+    {
+        var configuration = Configuration(
+            ("Cryptography:RSAPrivateKey", keys.PrivateKeyPem),
+            ("Cryptography:Symmetric:CurrentKeyId", "k1"),
+            ("Cryptography:Symmetric:Keys:k1", SymmetricEncryptor.GenerateKey()),
+            ("Cryptography:PasswordHashing:Iterations", "600000"));
+        var services = new ServiceCollection().AddRodrigoPROUtilities(configuration);
+        var count = services.Count;
+
+        services.AddRodrigoPROUtilities(configuration).AddRsaCodec(configuration).AddSymmetricEncryption(configuration).AddPasswordHasher(configuration);
+
+        Assert.Equal(count, services.Count);
+    }
+
+    private static IHost BuildHost(
+        Func<IServiceCollection, Func<IConfiguration, IServiceCollection>> register,
+        params (string Key, string? Value)[] values)
     {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         builder.Configuration.AddInMemoryCollection(values.ToDictionary(pair => pair.Key, pair => pair.Value));
-        builder.Services.AddRodrigoPROUtilities(builder.Configuration);
+        register(builder.Services)(builder.Configuration);
         return builder.Build();
     }
 
