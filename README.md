@@ -5,7 +5,8 @@
 
 Utilities for .NET applications in the Brazilian context: validation and formatting of CPF, CNPJ
 (including the alphanumeric CNPJ), CEP, PIS/NIS, phone numbers and Pix keys, LGPD data masking,
-string normalization, RSA encryption and configuration loading.
+string normalization, RSA, hybrid and AES-GCM encryption, password hashing, secure tokens and configuration
+loading.
 
 ## Installation
 
@@ -175,13 +176,25 @@ Applications that use the generic host keep using its configuration.
 using RodrigoPRO.Utilities.DependencyInjection;
 
 var builder = Host.CreateApplicationBuilder(args);
+
+// Registers every service whose configuration is present...
 builder.Services.AddRodrigoPROUtilities(builder.Configuration);
+
+// ...or only the services you need, which then require their configuration.
+builder.Services.AddRsaCodec(builder.Configuration);            // IAsymmetricCryptoCodec and IHybridEncryptor
+builder.Services.AddSymmetricEncryption(builder.Configuration); // ISymmetricEncryptor
+builder.Services.AddPasswordHasher(builder.Configuration);      // IPasswordHasher
 ```
 
-`AddRodrigoPROUtilities` registers `IAsymmetricCryptoCodec` (and `RSACodec`) as a singleton configured from the
-`Cryptography` section. The RSA settings are validated when the host starts, so a missing key or a wrong password
-stops the application with an `OptionsValidationException` that names the configuration key. Services you register
-yourself are kept, and calling the method more than once has no further effect.
+| Service | Registered by `AddRodrigoPROUtilities` when |
+|---|---|
+| `IAsymmetricCryptoCodec`, `IHybridEncryptor` | `Cryptography:RSAPrivateKey` or `Cryptography:RSAPublicKey` is set (or the legacy `RSA_PRIVATE_KEY` variable) |
+| `ISymmetricEncryptor` | the `Cryptography:Symmetric` section exists |
+| `IPasswordHasher` | the `Cryptography:PasswordHashing` section exists |
+
+All services are singletons. Their settings are validated when the host starts, so a missing key, a wrong password
+or a weak setting stops the application with an `OptionsValidationException` that names the configuration key.
+Services you register yourself are kept, and calling the methods more than once has no further effect.
 
 ### RSA encryption
 
@@ -222,6 +235,104 @@ Behavior:
 - An instance is safe for concurrent use: register it as a singleton.
 - A 4096-bit key encrypts at most 446 UTF-8 bytes (`MaxPlainTextBytes`); larger texts throw `ArgumentException`.
 - Any non-empty text is encrypted, including white space; `""` is returned as `""` and `null` throws.
+
+### Data protection
+
+Choose the primitive by what you need to protect:
+
+| Need | Use |
+|---|---|
+| Short secrets for the holder of a private key (tokens, identifiers, up to 446 bytes with RSA-4096) | `IAsymmetricCryptoCodec` (`RSACodec`) |
+| Content of any size for the holder of a private key | `IHybridEncryptor` (`HybridEncryptor`) |
+| Application data encrypted with the application's own key (for example, database columns) | `ISymmetricEncryptor` (`SymmetricEncryptor`) |
+| Passwords | `IPasswordHasher` (`PasswordHasher`): never encrypt passwords |
+| Access tokens, confirmation links, one-time codes | `SecureTokenGenerator` |
+
+Defaults are fixed and secure: callers never choose algorithms, modes, nonces or iterations.
+
+#### Hybrid encryption
+
+```csharp
+using RodrigoPRO.Utilities.Security.Cryptography;
+
+using var hybrid = new HybridEncryptor(new RsaCodecOptions { PublicKey = publicKeyPem }); // encrypt only
+string envelope = hybrid.Encrypt(largeJson);
+```
+
+Each message gets a new AES-256-GCM key, wrapped with RSA-OAEP-SHA256. It uses the same keys and configuration as
+`RSACodec` (section `Cryptography`). Tampered content, content for another key or an unknown format version throws
+`CryptographicException`.
+
+#### Symmetric encryption and key rotation
+
+```json
+{
+  "Cryptography": {
+    "Symmetric": {
+      "CurrentKeyId": "2026-12",
+      "Keys": {
+        "2026-06": "<Base64 of 32 bytes>",
+        "2026-12": "<Base64 of 32 bytes>"
+      }
+    }
+  }
+}
+```
+
+```csharp
+string key = SymmetricEncryptor.GenerateKey();   // new Base64 256-bit key
+
+string stored = encryptor.Encrypt(cpf, associatedData: $"customer:{id}");
+string cpf = encryptor.Decrypt(stored, associatedData: $"customer:{id}");
+```
+
+Values are always encrypted with `CurrentKeyId` and record the key identifier, so values encrypted with an older key
+are still decrypted while that key stays in `Keys`. To rotate: add a new key, make it current, re-encrypt existing
+data if needed, then remove the old key. Each message uses a random 96-bit nonce, so rotate well before 2^32
+messages per key. Associated data (such as the record identifier) is not stored but must match on decryption,
+which prevents copying an encrypted value to another record. Keep keys in a secret store.
+
+#### Password hashing
+
+```csharp
+var hasher = new PasswordHasher();                     // 600,000 iterations by default
+
+string hash = hasher.HashPassword(password);           // "$pbkdf2-sha256$v=1$i=600000$<salt>$<hash>"
+
+if (hasher.VerifyPassword(attempt, hash) && hasher.NeedsRehash(hash))
+{
+    hash = hasher.HashPassword(attempt);               // store the stronger hash
+}
+```
+
+PBKDF2-HMAC-SHA256 with a 16-byte random salt and a 32-byte hash, compared in constant time. Configure
+`Cryptography:PasswordHashing:Iterations` (minimum 210,000). Malformed hashes are rejected without exceptions.
+Argon2id would be preferable, but it is not available in .NET without external dependencies; the self-describing
+format allows adding it later and migrating with `NeedsRehash` on login.
+
+#### Secure tokens
+
+```csharp
+using RodrigoPRO.Utilities.Security;
+
+string token = SecureTokenGenerator.GenerateToken();          // 32 random bytes, 43 Base64Url characters
+string code = SecureTokenGenerator.GenerateNumericCode(6);    // "042917"
+```
+
+Numeric codes are uniformly distributed and keep leading zeros. They are short: limit attempts and validity.
+
+#### Envelope formats
+
+All encrypted values are binary envelopes (Base64 in the string APIs) that start with a format version, so
+algorithms can change in future versions without losing existing data.
+
+| Primitive | Envelope (version 1) |
+|---|---|
+| Hybrid | `version (1) \| wrapped key length (2, big-endian) \| wrapped key (RSA-OAEP-SHA256) \| nonce (12) \| tag (16) \| cipher text (AES-256-GCM)` |
+| Symmetric | `version (1) \| key id length (1) \| key id (UTF-8) \| nonce (12) \| tag (16) \| cipher text (AES-256-GCM)` |
+
+In both formats, the bytes before the nonce are authenticated as AES-GCM associated data (in the symmetric format,
+followed by the caller's associated data).
 
 ## Migrating from 1.x to 2.0
 

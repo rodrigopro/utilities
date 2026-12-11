@@ -36,30 +36,10 @@ public sealed partial class RSACodec : IAsymmetricCryptoCodec, IDisposable
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        using var rsa = RSA.Create();
-
-        if (!string.IsNullOrWhiteSpace(options.PrivateKey))
-        {
-            ImportPrivateKey(rsa, options.PrivateKey, options.PrivateKeyPassword);
-            _privateKey = rsa.ExportRSAPrivateKey();
-
-            if (!string.IsNullOrWhiteSpace(options.PublicKey))
-            {
-                EnsureSameKey(rsa, options.PublicKey);
-            }
-        }
-        else if (!string.IsNullOrWhiteSpace(options.PublicKey))
-        {
-            ImportPublicKey(rsa, options.PublicKey);
-        }
-        else
-        {
-            throw new CryptographicException(
-                $"No RSA key was configured. Set {RsaCodecOptions.SectionName}:RSAPrivateKey or {RsaCodecOptions.SectionName}:RSAPublicKey.");
-        }
-
-        _publicKey = rsa.ExportSubjectPublicKeyInfo();
-        KeySize = rsa.KeySize;
+        var keys = RsaKeyMaterial.Load(options);
+        _privateKey = keys.PrivateKey;
+        _publicKey = keys.PublicKey;
+        KeySize = keys.KeySize;
         MaxPlainTextBytes = (KeySize / 8) - OaepSha256Overhead;
         _allowLegacyPkcs1Decryption = options.AllowLegacyPkcs1Decryption;
 
@@ -282,84 +262,6 @@ public sealed partial class RSACodec : IAsymmetricCryptoCodec, IDisposable
             return false;
         }
     }
-
-    private static void ImportPrivateKey(RSA rsa, string key, string? password)
-    {
-        var isPem = IsPem(key);
-        var isEncryptedPem = isPem && key.Contains("ENCRYPTED PRIVATE KEY", StringComparison.Ordinal);
-
-        if (isEncryptedPem && string.IsNullOrEmpty(password))
-        {
-            throw new CryptographicException("The RSA private key is encrypted, but no password was configured.");
-        }
-
-        try
-        {
-            if (isEncryptedPem)
-            {
-                rsa.ImportFromEncryptedPem(key, password);
-            }
-            else if (isPem)
-            {
-                rsa.ImportFromPem(key);
-            }
-            else if (string.IsNullOrEmpty(password))
-            {
-                rsa.ImportPkcs8PrivateKey(Convert.FromBase64String(key.Trim()), out _);
-            }
-            else
-            {
-                rsa.ImportEncryptedPkcs8PrivateKey(password, Convert.FromBase64String(key.Trim()), out _);
-            }
-
-            // Fails when the key contains only public parameters.
-            CryptographicOperations.ZeroMemory(rsa.ExportRSAPrivateKey());
-        }
-        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException)
-        {
-            throw new CryptographicException(
-                "The RSA private key could not be loaded. Check that it is a valid PEM or Base64 PKCS#8 key and that the password is correct.",
-                ex);
-        }
-    }
-
-    private static void ImportPublicKey(RSA rsa, string key)
-    {
-        try
-        {
-            if (IsPem(key))
-            {
-                rsa.ImportFromPem(key);
-            }
-            else
-            {
-                rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(key.Trim()), out _);
-            }
-        }
-        catch (Exception ex) when (ex is CryptographicException or FormatException or ArgumentException)
-        {
-            throw new CryptographicException(
-                "The RSA public key could not be loaded. Check that it is a valid PEM or Base64 SubjectPublicKeyInfo key.",
-                ex);
-        }
-    }
-
-    private static void EnsureSameKey(RSA privateKey, string publicKey)
-    {
-        using var rsa = RSA.Create();
-        ImportPublicKey(rsa, publicKey);
-
-        var expected = privateKey.ExportParameters(includePrivateParameters: false);
-        var actual = rsa.ExportParameters(includePrivateParameters: false);
-
-        if (!expected.Modulus.AsSpan().SequenceEqual(actual.Modulus)
-            || !expected.Exponent.AsSpan().SequenceEqual(actual.Exponent))
-        {
-            throw new CryptographicException("The configured RSA public key does not match the private key.");
-        }
-    }
-
-    private static bool IsPem(string key) => key.Contains("-----BEGIN", StringComparison.Ordinal);
 
     [LoggerMessage(
         EventId = 1,

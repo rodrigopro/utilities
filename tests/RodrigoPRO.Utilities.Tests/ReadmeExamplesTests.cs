@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using RodrigoPRO.Utilities.Brazil;
 using RodrigoPRO.Utilities.DependencyInjection;
 using RodrigoPRO.Utilities.Extensions;
+using RodrigoPRO.Utilities.Security;
 using RodrigoPRO.Utilities.Security.Cryptography;
 using RodrigoPRO.Utilities.Tests.Security.Cryptography;
 
@@ -156,5 +157,52 @@ public class ReadmeExamplesTests
             PrivateKeyPassword = LegacyRsaFixture.Password,
         });
         Assert.Equal(LegacyRsaFixture.PlainText, strictCodec.Decrypt(reEncrypted));
+    }
+
+    [Fact]
+    public void Data_protection_example()
+    {
+        RsaKeyPair keys = RsaKeyGenerator.Generate("key password", 2048);
+        var largeJson = new string('x', 10_000);
+
+        using var hybrid = new HybridEncryptor(new RsaCodecOptions { PublicKey = keys.PublicKeyPem });
+        string envelope = hybrid.Encrypt(largeJson);
+        using var hybridOwner = new HybridEncryptor(new RsaCodecOptions { PrivateKey = keys.PrivateKeyPem, PrivateKeyPassword = "key password" });
+        Assert.Equal(largeJson, hybridOwner.Decrypt(envelope));
+
+        string key = SymmetricEncryptor.GenerateKey();
+        var options = new SymmetricEncryptionOptions { CurrentKeyId = "2026-12" };
+        options.Keys["2026-12"] = key;
+        using var encryptor = new SymmetricEncryptor(options);
+        var id = 42;
+        string stored = encryptor.Encrypt("52998224725", associatedData: $"customer:{id}");
+        Assert.Equal("52998224725", encryptor.Decrypt(stored, associatedData: $"customer:{id}"));
+
+        var hasher = new PasswordHasher();
+        string hash = hasher.HashPassword("S3nh@Forte");
+        Assert.StartsWith("$pbkdf2-sha256$v=1$i=600000$", hash, StringComparison.Ordinal);
+        Assert.True(hasher.VerifyPassword("S3nh@Forte", hash));
+        Assert.False(hasher.NeedsRehash(hash));
+
+        Assert.Equal(43, SecureTokenGenerator.GenerateToken().Length);
+        Assert.Equal(6, SecureTokenGenerator.GenerateNumericCode(6).Length);
+    }
+
+    [Fact]
+    public void Per_service_registration_example()
+    {
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Cryptography:Symmetric:CurrentKeyId"] = "2026-12",
+            ["Cryptography:Symmetric:Keys:2026-12"] = SymmetricEncryptor.GenerateKey(),
+        });
+
+        builder.Services.AddSymmetricEncryption(builder.Configuration);
+        builder.Services.AddPasswordHasher(builder.Configuration);
+
+        using var host = builder.Build();
+        Assert.NotNull(host.Services.GetRequiredService<ISymmetricEncryptor>());
+        Assert.NotNull(host.Services.GetRequiredService<IPasswordHasher>());
     }
 }
